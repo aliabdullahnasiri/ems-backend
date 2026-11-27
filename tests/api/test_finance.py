@@ -1,13 +1,72 @@
 """HTTP contracts for Phase 6, using the selected authenticated organization."""
 
+from contextlib import asynccontextmanager
+from unittest.mock import AsyncMock
+
 import pytest
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.extensions.db import get_db
 from app.models import Role
 from app.services.organization import OrganizationService
 from app.services.role import RoleService
 from tests.api.test_organizations import create
 from tests.api.test_tenant_resources import select_org
+
+
+@pytest.mark.asyncio
+async def test_finance_configuration_persists_across_request_sessions(
+    app, client, identity, db_session, monkeypatch
+):
+    org = await create(client, "finance-persistence")
+    await select_org(client, org)
+    response = await client.post("/api/v1/shops", json={"name": "Original shop"})
+    assert response.status_code == 201, response.text
+    params = {"shop_id": response.json()["data"]["id"]}
+
+    sessions = async_sessionmaker(
+        bind=db_session.bind,
+        expire_on_commit=False,
+        join_transaction_mode="create_savepoint",
+    )
+
+    async def request_session():
+        async with sessions() as session:
+            yield session
+
+    @asynccontextmanager
+    async def middleware_session():
+        yield AsyncMock()
+
+    monkeypatch.setitem(app.dependency_overrides, get_db, request_session)
+    monkeypatch.setattr("app.api.middleware.database.SessionLocal", middleware_session)
+
+    response = await client.patch(
+        "/api/v1/settings", params=params, json={"name": "Updated shop"}
+    )
+    assert response.status_code == 200, response.text
+    response = await client.get("/api/v1/settings", params=params)
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["name"] == "Updated shop"
+
+    response = await client.post(
+        "/api/v1/currencies", json={"code": "USD", "precision": 2}
+    )
+    assert response.status_code == 201, response.text
+    currency_uuid = response.json()["data"]["uuid"]
+    response = await client.get("/api/v1/currencies")
+    assert response.status_code == 200, response.text
+    assert any(row["uuid"] == currency_uuid for row in response.json()["data"])
+
+    response = await client.post(
+        "/api/v1/cashboxes", params=params, json={"name": "Main drawer"}
+    )
+    assert response.status_code == 201, response.text
+    cashbox_uuid = response.json()["data"]["uuid"]
+    response = await client.get("/api/v1/cashboxes", params=params)
+    assert response.status_code == 200, response.text
+    assert any(row["uuid"] == cashbox_uuid for row in response.json()["data"])
 
 
 @pytest.mark.asyncio
