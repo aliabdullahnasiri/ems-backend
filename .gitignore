@@ -52,3 +52,11 @@ full_diff.txt
 
 # Celery
 celerybeat-schedule*
+# prowl-agent: derived state
+.prowl/index.db*
+.prowl/cache/
+.prowl/logs/
+.prowl/editor/
+.prowl/setup-applies.json
+.prowl-setup.lock
+# /prowl-agent: derived state
