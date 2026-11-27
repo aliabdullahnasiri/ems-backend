@@ -51,9 +51,9 @@ async def update_settings(
     shop_id: ShopID,
 ):
     """Update Unicode shop details and preferences (settings:update)."""
-    return SettingsResponse(
-        data=await FinanceService.update_settings(db, context, shop_id, data)
-    )
+    result = await FinanceService.update_settings(db, context, shop_id, data)
+    await db.commit()
+    return SettingsResponse(data=result)
 
 
 @router.get("/currencies", response_model=CurrenciesResponse)
@@ -76,9 +76,9 @@ async def create_currency(
     data: CurrencyCreateRequest, db: DBSession, context: CurrentOrganizationContext
 ):
     """Configure code/precision (settings:update); IRR=rial, IRT=toman=10 rial."""
-    return CurrencyResponse(
-        data=await FinanceService.create_currency(db, context, data)
-    )
+    result = await FinanceService.create_currency(db, context, data)
+    await db.commit()
+    return CurrencyResponse(data=result)
 
 
 @router.patch("/currencies/{currency_uuid}", response_model=CurrencyResponse)
@@ -89,9 +89,9 @@ async def update_currency(
     context: CurrentOrganizationContext,
 ):
     """Activate/deactivate a unit (settings:update); historical precision stays fixed."""
-    return CurrencyResponse(
-        data=await FinanceService.update_currency(db, context, currency_uuid, data)
-    )
+    result = await FinanceService.update_currency(db, context, currency_uuid, data)
+    await db.commit()
+    return CurrencyResponse(data=result)
 
 
 @router.post(
@@ -104,9 +104,9 @@ async def create_cashbox(
     shop_id: ShopID,
 ):
     """Create an empty shop cashbox (cashbox:manage)."""
-    return CashboxResponse(
-        data=await FinanceService.create_cashbox(db, context, shop_id, data)
-    )
+    result = await FinanceService.create_cashbox(db, context, shop_id, data)
+    await db.commit()
+    return CashboxResponse(data=result)
 
 
 @router.get("/cashboxes", response_model=CashboxesResponse)
@@ -132,11 +132,11 @@ async def update_cashbox(
     shop_id: ShopID,
 ):
     """Rename/deactivate without deleting financial history (cashbox:manage)."""
-    return CashboxResponse(
-        data=await FinanceService.update_cashbox(
-            db, context, shop_id, cashbox_uuid, data
-        )
+    result = await FinanceService.update_cashbox(
+        db, context, shop_id, cashbox_uuid, data
     )
+    await db.commit()
+    return CashboxResponse(data=result)
 
 
 @router.post(
