@@ -1,6 +1,11 @@
+from contextlib import asynccontextmanager
+from unittest.mock import AsyncMock
+
 import pytest
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.extensions.db import get_db
 from app.models import Role
 from app.models.finance import Currency
 from app.services.organization import OrganizationService
@@ -177,3 +182,51 @@ async def test_cashier_identity_and_financial_permissions(client, identity, db_s
         )
     ).status_code == 403
     assert (await client.get(path + "/balances")).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_contact_save_persists_across_requests(
+    app, client, identity, db_session, monkeypatch
+):
+    org = await create(client, "contact-save")
+    await select_org(client, org)
+    shop = await client.post("/api/v1/shops", json={"name": "Shop"})
+    assert shop.status_code == 201, shop.text
+    shop_uuid = shop.json()["data"]["uuid"]
+
+    sessions = async_sessionmaker(
+        bind=db_session.bind,
+        expire_on_commit=False,
+        join_transaction_mode="create_savepoint",
+    )
+
+    async def request_session():
+        async with sessions() as session:
+            yield session
+
+    @asynccontextmanager
+    async def middleware_session():
+        yield AsyncMock()
+
+    monkeypatch.setitem(app.dependency_overrides, get_db, request_session)
+    monkeypatch.setattr("app.api.middleware.database.SessionLocal", middleware_session)
+
+    created = await client.post(
+        "/api/v1/contacts", json={"shop_uuid": shop_uuid, "name": "Farida"}
+    )
+    assert created.status_code == 201, created.text
+    uuid = created.json()["data"]["uuid"]
+    path = f"/api/v1/contacts/{uuid}"
+    detail = await client.get(path)
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["data"]["name"] == "Farida"
+
+    edited = await client.patch(path, json={"name": "Farida A.", "is_active": False})
+    assert edited.status_code == 200, edited.text
+    directory = await client.get(
+        "/api/v1/contacts", params={"shop_uuid": shop_uuid, "active": "false"}
+    )
+    assert directory.status_code == 200, directory.text
+    assert [(row["uuid"], row["name"]) for row in directory.json()["data"]] == [
+        (uuid, "Farida A.")
+    ]
