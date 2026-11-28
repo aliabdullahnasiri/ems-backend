@@ -16,7 +16,7 @@ from tests.api.test_tenant_resources import select_org
 
 
 @pytest.mark.asyncio
-async def test_finance_configuration_persists_across_request_sessions(
+async def test_finance_writes_persist_across_request_sessions(
     app, client, identity, db_session, monkeypatch
 ):
     org = await create(client, "finance-persistence")
@@ -54,7 +54,8 @@ async def test_finance_configuration_persists_across_request_sessions(
         "/api/v1/currencies", json={"code": "USD", "precision": 2}
     )
     assert response.status_code == 201, response.text
-    currency_uuid = response.json()["data"]["uuid"]
+    currency = response.json()["data"]
+    currency_uuid = currency["uuid"]
     response = await client.get("/api/v1/currencies")
     assert response.status_code == 200, response.text
     assert any(row["uuid"] == currency_uuid for row in response.json()["data"])
@@ -63,10 +64,49 @@ async def test_finance_configuration_persists_across_request_sessions(
         "/api/v1/cashboxes", params=params, json={"name": "Main drawer"}
     )
     assert response.status_code == 201, response.text
-    cashbox_uuid = response.json()["data"]["uuid"]
+    cashbox = response.json()["data"]
+    cashbox_uuid = cashbox["uuid"]
     response = await client.get("/api/v1/cashboxes", params=params)
     assert response.status_code == 200, response.text
     assert any(row["uuid"] == cashbox_uuid for row in response.json()["data"])
+
+    response = await client.post(
+        "/api/v1/opening-balances",
+        params=params,
+        headers={"Idempotency-Key": "persistent-opening"},
+        json={
+            "cashbox_id": cashbox["id"],
+            "currency_id": currency["id"],
+            "amount": "100.00",
+            "book_afn": "7000.00",
+            "owner_approved": True,
+            "reason": "Counted starting cash",
+        },
+    )
+    assert response.status_code == 201, response.text
+    opening = response.json()["data"]
+    response = await client.get("/api/v1/cashboxes", params=params)
+    assert response.status_code == 200, response.text
+    assert response.json()["data"][0]["balances"] == [
+        {"currency": "USD", "amount": "100.00", "book_afn": "7000.00"}
+    ]
+
+    response = await client.post(
+        f"/api/v1/opening-balances/{opening['uuid']}/reverse",
+        params=params,
+        headers={"Idempotency-Key": "persistent-reversal"},
+        json={"reason": "Correct starting cash"},
+    )
+    assert response.status_code == 201, response.text
+    reversal = response.json()["data"]
+    response = await client.get(
+        f"/api/v1/cashboxes/{cashbox_uuid}/movements", params=params
+    )
+    assert response.status_code == 200, response.text
+    assert {entry["id"] for entry in response.json()["data"]} == {
+        opening["id"],
+        reversal["id"],
+    }
 
 
 @pytest.mark.asyncio
