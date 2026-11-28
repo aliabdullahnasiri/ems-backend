@@ -31,7 +31,9 @@ async def create_contact(
 ):
     """Create a customer/agent (contact:manage); identity needs settings:update."""
     contact = await ContactService.create(db, context, data)
-    return ContactResponse(data=await ContactService.data(db, context, contact))
+    response = ContactResponse(data=await ContactService.data(db, context, contact))
+    await db.commit()
+    return response
 
 
 @router.get("", response_model=ContactListResponse)
@@ -74,11 +76,10 @@ async def update_contact(
     context: CurrentOrganizationContext,
 ):
     """Update/deactivate while retaining history (contact:manage)."""
-    return ContactResponse(
-        data=await ContactService.data(
-            db, context, await ContactService.update(db, context, contact_uuid, data)
-        )
-    )
+    contact = await ContactService.update(db, context, contact_uuid, data)
+    response = ContactResponse(data=await ContactService.data(db, context, contact))
+    await db.commit()
+    return response
 
 
 @router.post(
