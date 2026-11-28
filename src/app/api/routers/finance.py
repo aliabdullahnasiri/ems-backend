@@ -153,6 +153,7 @@ async def opening(
 ):
     """Owner-approved opening against equity, once per box/currency; identical retries replay."""
     result = await LedgerService.opening(db, context, shop_id, retry_key, data)
+    await db.commit()
     return EntryResponse(data=EntryData.model_validate(result))
 
 
@@ -177,6 +178,7 @@ async def reverse_opening(
     result = await LedgerService.reverse(
         db, context, shop_id, entry_uuid, retry_key, data.reason
     )
+    await db.commit()
     return EntryResponse(data=EntryData.model_validate(result))
 
 
