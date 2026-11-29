@@ -1,8 +1,14 @@
 """HTTP acceptance and permission coverage for exchange endpoints."""
 
+from contextlib import asynccontextmanager
+from unittest.mock import AsyncMock
+
 import pytest
 from sqlalchemy import select
 
+from sqlalchemy.ext.asyncio import async_sessionmaker
+
+from app.extensions.db import get_db
 from app.models import Role
 from app.services.organization import OrganizationService
 from app.services.role import RoleService
@@ -11,7 +17,7 @@ from tests.api.test_tenant_resources import select_org
 
 
 @pytest.mark.asyncio
-async def test_exchange_http_workflow(client, identity, db_session):
+async def test_exchange_http_workflow(app, client, identity, db_session, monkeypatch):
     user, _ = identity
     org = await create(client, "exchange-http")
     await select_org(client, org)
@@ -45,6 +51,21 @@ async def test_exchange_http_workflow(client, identity, db_session):
         },
     )
     assert response.status_code == 201, response.text
+    sessions = async_sessionmaker(
+        bind=db_session.bind, expire_on_commit=False, join_transaction_mode="create_savepoint"
+    )
+
+    async def request_session():
+        async with sessions() as session:
+            yield session
+
+    @asynccontextmanager
+    async def middleware_session():
+        yield AsyncMock()
+
+    monkeypatch.setitem(app.dependency_overrides, get_db, request_session)
+    monkeypatch.setattr("app.api.middleware.database.SessionLocal", middleware_session)
+
     pair = {
         "base_currency_id": currencies["USD"],
         "quote_currency_id": currencies["AFN"],
