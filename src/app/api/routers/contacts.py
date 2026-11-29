@@ -95,11 +95,11 @@ async def opening_balance(
     idempotency_key: Annotated[str, Header(min_length=1, max_length=128)],
 ):
     """Owner-reviewed opening debt against equity; identical retries return the original entry."""
-    return ContactOpeningResponse(
-        data=await ContactLedgerService.opening(
-            db, context, contact_uuid, idempotency_key, data
-        )
+    result = await ContactLedgerService.opening(
+        db, context, contact_uuid, idempotency_key, data
     )
+    await db.commit()
+    return ContactOpeningResponse(data=result)
 
 
 @router.get("/{contact_uuid}/balances", response_model=ContactBalanceResponse)
