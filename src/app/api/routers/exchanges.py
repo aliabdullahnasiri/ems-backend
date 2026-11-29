@@ -37,9 +37,9 @@ async def create_rate(
     shop_id: ShopID,
 ):
     """Append buying/selling quote-per-base rates (settings:update)."""
-    return RateResponse(
-        data=await ExchangeService.create_rate(db, context, shop_id, data)
-    )
+    result = await ExchangeService.create_rate(db, context, shop_id, data)
+    await db.commit()
+    return RateResponse(data=result)
 
 
 @router.get("", response_model=RatesResponse)
@@ -92,9 +92,9 @@ async def create_exchange(
     retry_key: RetryKey,
 ):
     """Post a cash or credit exchange; identical Idempotency-Key retries replay."""
-    return ExchangeResponse(
-        data=await ExchangeService.create(db, context, shop_id, retry_key, data)
-    )
+    result = await ExchangeService.create(db, context, shop_id, retry_key, data)
+    await db.commit()
+    return ExchangeResponse(data=result)
 
 
 @exchange_router.get("", response_model=ExchangesResponse)
@@ -169,10 +169,9 @@ async def reverse(
     retry_key: RetryKey,
 ):
     """Owner-approved linked reversal with reason (exchange:reverse); cash rules apply."""
-    return EntryResponse(
-        data=EntryData.model_validate(
-            await ExchangeService.reverse(
-                db, context, shop_id, exchange_uuid, retry_key, data
-            )
-        )
+    entry = await ExchangeService.reverse(
+        db, context, shop_id, exchange_uuid, retry_key, data
     )
+    result = EntryData.model_validate(entry)
+    await db.commit()
+    return EntryResponse(data=result)
