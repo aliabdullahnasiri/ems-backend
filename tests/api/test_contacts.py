@@ -89,7 +89,9 @@ async def test_contact_crud_search_isolation_files_and_deactivation(client, iden
 
 
 @pytest.mark.asyncio
-async def test_opening_balances_statement_retry_and_csv(client, identity, db_session):
+async def test_opening_balances_statement_retry_and_csv(
+    app, client, identity, db_session, monkeypatch
+):
     _, _, contact = await contact_setup(client, "contact-financial")
     from app.models import Organization
 
@@ -109,6 +111,23 @@ async def test_opening_balances_statement_retry_and_csv(client, identity, db_ses
         "reason": "Reviewed books",
         "owner_approved": True,
     }
+    sessions = async_sessionmaker(
+        bind=db_session.bind,
+        expire_on_commit=False,
+        join_transaction_mode="create_savepoint",
+    )
+
+    async def request_session():
+        async with sessions() as session:
+            yield session
+
+    @asynccontextmanager
+    async def middleware_session():
+        yield AsyncMock()
+
+    monkeypatch.setitem(app.dependency_overrides, get_db, request_session)
+    monkeypatch.setattr("app.api.middleware.database.SessionLocal", middleware_session)
+
     assert (await client.post(path + "/opening-balances", json=data)).status_code == 422
     headers = {"Idempotency-Key": "reviewed-opening"}
     res = await client.post(path + "/opening-balances", json=data, headers=headers)
