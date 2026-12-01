@@ -46,7 +46,9 @@ async def create(
     shop_id: ShopID,
 ):
     """Create an unfunded draft with a unique reference (hawala:create)."""
-    return HawalaResponse(data=await HawalaService.create(db, context, shop_id, data))
+    result = HawalaResponse(data=await HawalaService.create(db, context, shop_id, data))
+    await db.commit()
+    return result
 
 
 @router.get("", response_model=HawalasResponse)
@@ -101,9 +103,11 @@ async def update(
     shop_id: ShopID,
 ):
     """Patch draft details only (hawala:create); confirmed records are frozen."""
-    return HawalaResponse(
+    result = HawalaResponse(
         data=await HawalaService.update(db, context, shop_id, hawala_uuid, data)
     )
+    await db.commit()
+    return result
 
 
 @router.get("/{hawala_uuid}/receipt", response_model=HawalaReceiptResponse)
@@ -130,11 +134,13 @@ async def confirm(
     retry_key: RetryKey,
 ):
     """Fund outgoing or verify incoming instruction (hawala:confirm); atomic retry."""
-    return HawalaResponse(
+    result = HawalaResponse(
         data=await HawalaService.transition(
             db, context, shop_id, hawala_uuid, retry_key, "confirm", data
         )
     )
+    await db.commit()
+    return result
 
 
 @router.post("/{hawala_uuid}/pay", response_model=HawalaResponse)
@@ -147,11 +153,13 @@ async def pay(
     retry_key: RetryKey,
 ):
     """Record verified local incoming or manual partner outgoing payout (hawala:pay)."""
-    return HawalaResponse(
+    result = HawalaResponse(
         data=await HawalaService.transition(
             db, context, shop_id, hawala_uuid, retry_key, "pay", data
         )
     )
+    await db.commit()
+    return result
 
 
 @router.post("/{hawala_uuid}/cancel", response_model=HawalaResponse)
@@ -164,11 +172,13 @@ async def cancel(
     retry_key: RetryKey,
 ):
     """Cancel only unpaid transfers and record refund due, without spending cash."""
-    return HawalaResponse(
+    result = HawalaResponse(
         data=await HawalaService.transition(
             db, context, shop_id, hawala_uuid, retry_key, "cancel", data
         )
     )
+    await db.commit()
+    return result
 
 
 @router.post("/{hawala_uuid}/refund", response_model=HawalaResponse)
@@ -181,11 +191,13 @@ async def refund(
     retry_key: RetryKey,
 ):
     """Pay actual local refund against stored refund due (hawala:refund)."""
-    return HawalaResponse(
+    result = HawalaResponse(
         data=await HawalaService.transition(
             db, context, shop_id, hawala_uuid, retry_key, "refund", data
         )
     )
+    await db.commit()
+    return result
 
 
 @router.post("/{hawala_uuid}/reviews", response_model=HawalaResponse)
@@ -198,11 +210,13 @@ async def review(
     retry_key: RetryKey,
 ):
     """Retain current owner's paid/cancelled dispute review; no financial reversal implied."""
-    return HawalaResponse(
+    result = HawalaResponse(
         data=await HawalaService.transition(
             db, context, shop_id, hawala_uuid, retry_key, "review", data
         )
     )
+    await db.commit()
+    return result
 
 
 @agent_router.post(
@@ -216,9 +230,11 @@ async def settle(
     retry_key: RetryKey,
 ):
     """Allocate cash or manually completed external settlement (agent_settlement:create)."""
-    return AgentSettlementResponse(
+    result = AgentSettlementResponse(
         data=await AgentSettlementService.create(db, context, shop_id, retry_key, data)
     )
+    await db.commit()
+    return result
 
 
 @agent_router.get("", response_model=AgentSettlementsResponse)
@@ -299,11 +315,13 @@ async def reverse(
     retry_key: RetryKey,
 ):
     """Owner-approved exact linked reversal restores agent allocations once."""
-    return AgentReversalResponse(
+    result = AgentReversalResponse(
         data=await AgentSettlementService.reverse(
             db, context, shop_id, settlement_uuid, retry_key, data
         )
     )
+    await db.commit()
+    return result
 
 
 @contact_router.get(
