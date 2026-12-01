@@ -57,9 +57,11 @@ async def create_category(
     shop_id: ShopID,
 ):
     """Create a category, including salaries (settings:update)."""
-    return CategoryResponse(
+    result = CategoryResponse(
         data=await DailyService.category(db, context, shop_id, data)
     )
+    await db.commit()
+    return result
 
 
 @router.patch("/expense-categories/{record_uuid}", response_model=CategoryResponse)
@@ -71,9 +73,11 @@ async def update_category(
     shop_id: ShopID,
 ):
     """Rename or deactivate a retained category (settings:update)."""
-    return CategoryResponse(
+    result = CategoryResponse(
         data=await DailyService.category(db, context, shop_id, data, record_uuid)
     )
+    await db.commit()
+    return result
 
 
 @router.post(
@@ -87,11 +91,13 @@ async def create_expense(
     retry_key: RetryKey,
 ):
     """Post a expense atomically; identical retries replay the original response."""
-    return OperationResponse(
+    result = OperationResponse(
         data=await DailyService.create(
             db, context, shop_id, retry_key, data, transfer=False
         )
     )
+    await db.commit()
+    return result
 
 
 @router.get("/expenses", response_model=OperationsResponse)
@@ -122,11 +128,13 @@ async def reverse_expense(
     retry_key: RetryKey,
 ):
     """Owner-approved correction with a reason in an open period."""
-    return OperationResponse(
+    result = OperationResponse(
         data=await DailyService.reverse(
             db, context, shop_id, record_uuid, retry_key, data.reason, transfer=False
         )
     )
+    await db.commit()
+    return result
 
 
 @router.post(
@@ -142,11 +150,13 @@ async def create_transfer(
     retry_key: RetryKey,
 ):
     """Post a transfer atomically; identical retries replay the original response."""
-    return OperationResponse(
+    result = OperationResponse(
         data=await DailyService.create(
             db, context, shop_id, retry_key, data, transfer=True
         )
     )
+    await db.commit()
+    return result
 
 
 @router.get("/cash-transfers", response_model=OperationsResponse)
@@ -179,11 +189,13 @@ async def reverse_transfer(
     retry_key: RetryKey,
 ):
     """Owner-approved correction with a reason in an open period."""
-    return OperationResponse(
+    result = OperationResponse(
         data=await DailyService.reverse(
             db, context, shop_id, record_uuid, retry_key, data.reason, transfer=True
         )
     )
+    await db.commit()
+    return result
 
 
 @router.post(
@@ -199,9 +211,11 @@ async def open_day(
     retry_key: RetryKey,
 ):
     """Open today's Kabul business day without reposting balances (day_closing:create)."""
-    return DayResponse(
+    result = DayResponse(
         data=await ClosingService.open(db, context, shop_id, retry_key, data)
     )
+    await db.commit()
+    return result
 
 
 @router.get("/business-days/current", response_model=DayResponse)
@@ -223,9 +237,11 @@ async def create_closing(
     retry_key: RetryKey,
 ):
     """Freeze a complete cash count at the server cutoff (day_closing:create)."""
-    return ClosingResponse(
+    result = ClosingResponse(
         data=await ClosingService.create(db, context, shop_id, retry_key, data)
     )
+    await db.commit()
+    return result
 
 
 @router.get("/day-closings", response_model=ClosingsResponse)
@@ -284,8 +300,10 @@ async def confirm_closing(
     retry_key: RetryKey,
 ):
     """Owner approves the closing and explicit discrepancy entries (day_closing:approve)."""
-    return ClosingResponse(
+    result = ClosingResponse(
         data=await ClosingService.confirm(
             db, context, shop_id, record_uuid, retry_key, data
         )
     )
+    await db.commit()
+    return result
