@@ -34,9 +34,11 @@ async def create_payment(
     retry_key: RetryKey,
 ):
     """Record received/paid cash and allocations atomically (payment:create)."""
-    return PaymentResultResponse(
+    result = PaymentResultResponse(
         data=await PaymentService.create(db, context, shop_id, retry_key, data)
     )
+    await db.commit()
+    return result
 
 
 @router.get("", response_model=PaymentsResponse)
@@ -111,11 +113,13 @@ async def reverse(
     retry_key: RetryKey,
 ):
     """Owner-approved linked reversal restores allocations and cash (payment:reverse)."""
-    return PaymentReversalResponse(
+    result = PaymentReversalResponse(
         data=await PaymentService.reverse(
             db, context, shop_id, payment_uuid, retry_key, data
         )
     )
+    await db.commit()
+    return result
 
 
 @contact_router.get("/{contact_uuid}/outstanding", response_model=OutstandingResponse)
