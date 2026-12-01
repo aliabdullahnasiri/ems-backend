@@ -141,7 +141,7 @@ async def upload_file(
         )
         if contact_uuid is not None:
             await ContactService.link_attachment(db, context, contact_uuid, attachment)
-    return {
+    result = {
         "data": {
             "id": attachment.id,
             "uuid": str(attachment.uuid),
@@ -150,6 +150,8 @@ async def upload_file(
             "file_name": attachment.file_name,
         }
     }
+    await db.commit()
+    return result
 
 
 @router.get("/files/{attachment_uuid}")
